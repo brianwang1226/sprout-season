@@ -1,32 +1,44 @@
-// A tiny static server for local play: `node serve.ts`, then open
-// http://localhost:8080 — it serves only files under game/, nothing else.
+// Sprout Season — serve.ts
+// A tiny local static server for playing the game in a desktop browser:
+// `node serve.ts` serves game/ at http://localhost:8080. Standard library only.
+
 import { createServer } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const root = join(here, 'game');
-const mime: Record<string, string> = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.mjs': 'text/javascript',
-  '.css': 'text/css',
-  '.json': 'application/json',
+const root = resolve(join(fileURLToPath(import.meta.url), '..', 'game'));
+const port = Number(process.env.PORT || '8080');
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
 };
 
-const server = createServer((req, res) => {
-  const path = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
-  const file = join(root, path === '/' ? 'index.html' : path);
-  if (!file.startsWith(root) || !existsSync(file)) {
+const server = createServer(async (req, res) => {
+  try {
+    const path = req.url === '/' ? '/index.html' : (req.url || '/index.html').split('?')[0];
+    const file = resolve(join(root, normalize(path)));
+    if (!file.startsWith(root)) {
+      res.writeHead(403);
+      res.end('Forbidden');
+      return;
+    }
+    const data = await readFile(file);
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
+    res.end(data);
+  } catch {
     res.writeHead(404);
-    res.end('not found');
-    return;
+    res.end('Not found');
   }
-  res.writeHead(200, { 'content-type': mime[extname(file)] ?? 'application/octet-stream' });
-  res.end(readFileSync(file));
 });
 
-server.listen(8080, () => console.log('Sprout Season at http://localhost:8080'));
+server.listen(port, () => {
+  console.log(`Sprout Season is served at http://localhost:${port}`);
+});
