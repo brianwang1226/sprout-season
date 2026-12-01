@@ -1,296 +1,319 @@
-// Sprout Season — the loop: input (mouse + keyboard), the state machine
-// (title → gardening → year end), and the deterministic screenshot setups
-// behind ?shot=start|play|harvest|end.
+// Sprout Season — game.js
+// The game loop, the screen state machine (title / play / end), mouse and
+// keyboard input, and the deterministic screenshot setups (?shot= + seed).
+// It wires garden.js (rules) to render.js (drawing) and audio.js (sound).
 
-import { CANVAS_W, CANVAS_H, CROPS, CROP_ORDER } from './config.js';
-import { Garden, TOTAL_DAYS, isRipe } from './garden.js';
-import { SoundBank } from './audio.js';
+import { CANVAS_WIDTH, CANVAS_HEIGHT, CROPS, TOOLS, TOTAL_DAYS } from './config.js';
 import {
-  LAYOUT, buyButtonRect, drawGame, endDayRect, plotAtPoint, plotRect,
-  seedRowRect, toolAtPoint,
+  createGarden,
+  plantSeed,
+  waterPlot,
+  harvestPlot,
+  pullWeed,
+  buySeed,
+  endDay,
+} from './garden.js';
+import { makeSoundBoard } from './audio.js';
+import {
+  LAYOUT,
+  plotRect,
+  toolButtonRect,
+  seedRowRect,
+  seedBuyRect,
+  drawScene,
 } from './render.js';
 
-const params = new URLSearchParams(window.location.search);
-const SHOT = params.get('shot');
-const SEED = Number(params.get('seed') || '7');
+const CROP_KEYS = { q: 'radish', w: 'lettuce', e: 'carrot', r: 'tomato', t: 'pumpkin' };
 
-const canvas = document.getElementById('game');
-canvas.width = CANVAS_W;
-canvas.height = CANVAS_H;
-const ctx = canvas.getContext('2d');
-const sounds = new SoundBank();
-
-const view = {
-  garden: new Garden(SEED),
-  tool: 'seed',
-  selectedSeed: 'radish',
-  hover: null,
-  mouse: { x: 640, y: 360 },
-  message: '',
-  started: false,
-  paused: false,
-  muted: false,
-};
-
-let messageUntil = 0;
-function say(text) {
-  view.message = text;
-  messageUntil = performance.now() + 2600;
+function pointIn(rect, x, y) {
+  return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
 }
 
-function plantRow(garden, row, col, cropKey, wateredDays, moisture) {
-  const plot = garden.plotAt(row, col);
-  plot.crop = cropKey;
-  plot.wateredDays = wateredDays;
-  plot.moisture = moisture;
-}
-
-// Deterministic setups for the screenshots: real game state, built by the
-// same code the player uses, with no randomness beyond the fixed seed.
-function applyShot(shot) {
-  const g = view.garden;
-  if (shot === 'start') {
-    view.started = false;
-    plantRow(g, 0, 0, 'radish', 2, 1);   // ripe
-    plantRow(g, 0, 1, 'lettuce', 1, 2);  // sprout
-    plantRow(g, 0, 2, 'carrot', 2, 1);   // growing
-    plantRow(g, 0, 3, 'tomato', 1, 0);   // sprout, thirsty
-    plantRow(g, 1, 0, 'pumpkin', 3, 2);  // growing
-    plantRow(g, 1, 1, 'lettuce', 3, 1);  // ripe
-    plantRow(g, 1, 2, 'radish', 0, 0);   // just sown
-    plantRow(g, 2, 1, 'carrot', 3, 2);   // ripe
-    g.plotAt(2, 3).weed = true;
-    view.tool = 'can';
-    view.mouse = { x: 760, y: 300 };
-  } else if (shot === 'play') {
-    view.started = true;
-    g.day = 6; // Summer, day 1 — tomatoes pay double.
-    plantRow(g, 0, 0, 'tomato', 3, 2);
-    plantRow(g, 0, 1, 'radish', 2, 1);
-    plantRow(g, 0, 2, 'lettuce', 2, 2);
-    plantRow(g, 0, 3, 'pumpkin', 2, 1);
-    plantRow(g, 1, 0, 'carrot', 3, 1);
-    plantRow(g, 1, 1, 'tomato', 4, 2);
-    plantRow(g, 1, 2, 'lettuce', 0, 0);
-    plantRow(g, 2, 0, 'pumpkin', 4, 2);
-    plantRow(g, 2, 3, 'radish', 1, 2);
-    g.waterLeft = 8;
-    g.coins = 45;
-    g.earned = 38;
-    g.seeds = { radish: 5, lettuce: 3, carrot: 4, tomato: 2, pumpkin: 1 };
-    view.tool = 'can';
-    view.mouse = { x: plotRect(1, 1).x + 120, y: plotRect(1, 1).y + 80 };
-    view.hover = { row: 1, col: 1 };
-    say('Watering the tomatoes — Summer star crop pays double!');
-  } else if (shot === 'harvest') {
-    view.started = true;
-    g.day = 11; // Autumn, day 1 — pumpkins pay double.
-    plantRow(g, 0, 0, 'pumpkin', 5, 1);
-    plantRow(g, 0, 1, 'pumpkin', 5, 2);
-    plantRow(g, 0, 2, 'tomato', 4, 1);
-    plantRow(g, 0, 3, 'carrot', 3, 2);
-    plantRow(g, 1, 0, 'lettuce', 3, 0);
-    plantRow(g, 1, 1, 'pumpkin', 3, 2);
-    plantRow(g, 1, 3, 'radish', 2, 1);
-    plantRow(g, 2, 2, 'tomato', 2, 1);
-    g.coins = 87;
-    g.earned = 96;
-    g.harvested = { radish: 6, lettuce: 4, carrot: 5, tomato: 3, pumpkin: 2 };
-    g.totalHarvests = 20;
-    g.waterLeft = 5;
-    view.tool = 'harvest';
-    view.mouse = { x: plotRect(0, 0).x + 120, y: plotRect(0, 0).y + 80 };
-    view.hover = { row: 0, col: 0 };
-    say('Pumpkins ripe — Autumn star crop pays double!');
-  } else if (shot === 'end') {
-    view.started = true;
-    g.day = TOTAL_DAYS + 1;
-    g.yearOver = true;
-    g.coins = 214;
-    g.earned = 214;
-    g.harvested = { radish: 9, lettuce: 7, carrot: 6, tomato: 5, pumpkin: 4 };
-    g.totalHarvests = 31;
-    plantRow(g, 0, 0, 'pumpkin', 5, 0);
-    plantRow(g, 1, 1, 'tomato', 4, 0);
+function hitPlot(x, y) {
+  for (let i = 0; i < 12; i++) {
+    if (pointIn(plotRect(i), x, y)) return i;
   }
+  return -1;
 }
 
-if (SHOT) applyShot(SHOT);
-
-function canvasPoint(ev) {
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: ((ev.clientX - rect.left) / rect.width) * CANVAS_W,
-    y: ((ev.clientY - rect.top) / rect.height) * CANVAS_H,
+// Deterministic scenes for screenshots: ?shot=start|play|harvest|end&seed=N.
+// Each one builds a garden that shows the game at its best, with the same
+// numbers every time it loads.
+export function applyShotSetup(state, shot) {
+  const view = { tool: 'plant', selectedCrop: 'radish', mouse: { x: 640, y: 360, inside: false } };
+  const setPlot = (index, cropId, growth, moisture = 0, weed = false) => {
+    const plot = state.plots[index];
+    plot.crop = cropId;
+    plot.growth = growth;
+    plot.moisture = moisture;
+    plot.weed = weed;
   };
-}
-
-function actOnPlot(row, col) {
-  const g = view.garden;
-  const plot = g.plotAt(row, col);
-  if (plot.weed) {
-    if (g.pullWeed(plot)) {
-      sounds.weed();
-      say('Weed pulled — the bed is clear again.');
-    }
-    return;
+  if (shot === 'start') {
+    state.day = 1;
+    state.coins = 20;
+    state.waterLeft = 12;
+    setPlot(0, 'radish', 2);
+    setPlot(1, 'lettuce', 1, 2);
+    setPlot(2, 'carrot', 2, 2);
+    setPlot(3, 'tomato', 0, 2);
+    setPlot(4, 'pumpkin', 1, 0);
+    setPlot(5, 'radish', 0, 0);
+    setPlot(6, 'lettuce', 2, 2);
+    setPlot(7, 'carrot', 0, 0);
+    view.tool = 'plant';
+    view.selectedCrop = 'radish';
+    return view;
   }
-  // A ripe crop is always one click from harvest, whatever tool is in hand.
-  if (plot.crop && isRipe(plot, g.day)) {
-    const pay = g.harvest(plot);
-    if (pay > 0) {
-      sounds.harvest();
-      say(`Harvested! +$${pay}`);
-    }
-    return;
+  if (shot === 'play') {
+    state.day = 6;
+    state.coins = 45;
+    state.waterLeft = 8;
+    state.earned = 45;
+    state.harvested = { radish: 3, lettuce: 2, carrot: 1, tomato: 1, pumpkin: 0 };
+    state.totalHarvested = 7;
+    setPlot(0, 'radish', 2);
+    setPlot(1, 'lettuce', 1, 2);
+    setPlot(2, 'carrot', 2, 2);
+    setPlot(3, 'tomato', 4, 2);
+    setPlot(4, 'pumpkin', 2, 2);
+    setPlot(5, 'tomato', 1, 0);
+    setPlot(6, 'lettuce', 3, 2);
+    setPlot(7, 'radish', 0, 0);
+    setPlot(8, 'carrot', 3, 2);
+    setPlot(9, 'pumpkin', 0, 0, true);
+    view.tool = 'water';
+    view.selectedCrop = 'tomato';
+    const ripeTomato = plotRect(3);
+    view.mouse = { x: ripeTomato.x + ripeTomato.w / 2, y: ripeTomato.y + ripeTomato.h / 2, inside: true };
+    view.hoverPlot = 3;
+    state.message = 'Summer day 6 — water the tomato, it is ripe and worth double.';
+    return view;
   }
-  if (plot.crop && view.tool === 'can') {
-    if (g.water(plot)) {
-      sounds.water();
-      say('Watered — it will grow overnight.');
-    } else if (g.waterLeft === 0) {
-      sounds.error();
-      say('The can is empty — it refills at dawn.');
-    } else {
-      say('Already soaked — it will grow overnight.');
-    }
-    return;
-  }
-  if (!plot.crop && view.tool === 'seed') {
-    if (g.plant(plot, view.selectedSeed)) {
-      sounds.plant();
-      say(`Planted ${CROPS[view.selectedSeed].name}. Water it!`);
-    } else if (g.seeds[view.selectedSeed] <= 0) {
-      sounds.error();
-      say(`Out of ${CROPS[view.selectedSeed].name} seeds — buy more below.`);
-    }
-    return;
-  }
-  if (plot.crop && view.tool === 'harvest') {
-    sounds.error();
-    say('Not ripe yet — water it and wait for a new day.');
-  }
-}
-
-function endDay() {
-  const g = view.garden;
-  if (g.yearOver) return;
-  const ripeBefore = g.ripeCount();
-  g.endDay();
-  if (g.yearOver) {
-    sounds.yearEnd();
-    say('The year is done!');
-  } else {
-    sounds.dawn();
-    say(ripeBefore > 0
-      ? `Day ${g.day} dawns — ${ripeBefore} ripe crop${ripeBefore > 1 ? 's' : ''} waited, the can is full.`
-      : `Day ${g.day} dawns — the can is full, the soil remembers yesterday's water.`);
-  }
-}
-
-canvas.addEventListener('mousemove', (ev) => {
-  const p = canvasPoint(ev);
-  view.mouse = p;
-  view.hover = plotAtPoint(p.x, p.y);
-});
-
-canvas.addEventListener('click', (ev) => {
-  const p = canvasPoint(ev);
-  view.mouse = p;
-  if (!view.started) {
-    view.started = true;
-    sounds.ensure();
-    say('Welcome! Plant a seed in an empty bed.');
-    return;
-  }
-  const g = view.garden;
-  if (g.yearOver) return;
-  const end = endDayRect();
-  if (p.x >= end.x && p.x <= end.x + end.w && p.y >= end.y && p.y <= end.y + end.h) {
-    endDay();
-    return;
-  }
-  const tool = toolAtPoint(p.x, p.y);
-  if (tool) {
-    view.tool = tool;
-    if (tool === 'seed') say(`Planting ${CROPS[view.selectedSeed].name} — pick a seed below.`);
-    if (tool === 'can') say('Watering can in hand — click a bed to water it.');
-    if (tool === 'harvest') say('Harvest basket ready — click a ripe crop.');
-    return;
-  }
-  for (let i = 0; i < CROP_ORDER.length; i += 1) {
-    const buy = buyButtonRect(i);
-    if (p.x >= buy.x && p.x <= buy.x + buy.w && p.y >= buy.y && p.y <= buy.y + buy.h) {
-      const key = CROP_ORDER[i];
-      if (g.buySeed(key)) {
-        sounds.coin();
-        say(`Bought one ${CROPS[key].name} seed for $${CROPS[key].seedCost}.`);
-      } else {
-        sounds.error();
-        say('Not enough coins for that seed yet.');
-      }
-      return;
-    }
-    const row = seedRowRect(i);
-    if (p.x >= row.x && p.x <= row.x + row.w && p.y >= row.y && p.y <= row.y + row.h) {
-      view.selectedSeed = CROP_ORDER[i];
-      view.tool = 'seed';
-      say(`Planting ${CROPS[CROP_ORDER[i]].name} — click an empty bed.`);
-      return;
-    }
-  }
-  const plot = plotAtPoint(p.x, p.y);
-  if (plot) actOnPlot(plot.row, plot.col);
-});
-
-window.addEventListener('keydown', (ev) => {
-  const g = view.garden;
-  const k = ev.key.toLowerCase();
-  if (k === 'm') {
-    view.muted = sounds.toggleMute();
-    return;
-  }
-  if (!view.started && (k === 'enter' || k === ' ')) {
-    view.started = true;
-    sounds.ensure();
-    return;
-  }
-  if (g.yearOver) {
-    if (k === 'r') {
-      view.garden = new Garden(SEED);
-      if (SHOT) applyShot(SHOT);
-      view.started = true;
-      say('A new year, fresh beds.');
-    }
-    return;
-  }
-  if (k === 'p') {
-    view.paused = !view.paused;
-    return;
-  }
-  if (view.paused) return;
-  if (k >= '1' && k <= '5') {
-    view.selectedSeed = CROP_ORDER[Number(k) - 1];
-    view.tool = 'seed';
-    say(`Planting ${CROPS[view.selectedSeed].name} — click an empty bed.`);
-  } else if (k === 'c' || k === 'w') {
-    view.tool = 'can';
-    say('Watering can in hand — click a bed to water it.');
-  } else if (k === 'h') {
+  if (shot === 'harvest') {
+    state.day = 11;
+    state.coins = 60;
+    state.waterLeft = 10;
+    state.earned = 96;
+    state.harvested = { radish: 6, lettuce: 4, carrot: 5, tomato: 3, pumpkin: 2 };
+    state.totalHarvested = 20;
+    setPlot(0, 'pumpkin', 5, 2);
+    setPlot(1, 'pumpkin', 5, 2);
+    setPlot(2, 'tomato', 4, 2);
+    setPlot(3, 'carrot', 3, 2);
+    setPlot(4, 'lettuce', 1, 0);
+    setPlot(5, 'radish', 2, 0);
+    setPlot(6, 'pumpkin', 3, 2);
+    setPlot(7, 'carrot', 0, 0);
     view.tool = 'harvest';
-    say('Harvest basket ready — click a ripe crop.');
-  } else if (k === ' ' || k === 'enter') {
-    ev.preventDefault();
-    endDay();
+    view.selectedCrop = 'pumpkin';
+    const ripePumpkin = plotRect(0);
+    view.mouse = { x: ripePumpkin.x + ripePumpkin.w / 2, y: ripePumpkin.y + ripePumpkin.h / 2, inside: true };
+    view.hoverPlot = 0;
+    state.message = 'Autumn day 11 — pumpkins are the star crop: $18 becomes $36.';
+    return view;
   }
-});
-
-let frames = 0;
-function frame(now) {
-  if (view.message && now > messageUntil && !SHOT) view.message = '';
-  if (!view.paused) drawGame(ctx, view);
-  frames += 1;
-  if (frames === 3) window.__shotReady = true;
-  requestAnimationFrame(frame);
+  if (shot === 'end') {
+    state.day = TOTAL_DAYS;
+    state.yearOver = true;
+    state.coins = 180;
+    state.earned = 214;
+    state.totalHarvested = 31;
+    state.harvested = { radish: 9, lettuce: 7, carrot: 6, tomato: 5, pumpkin: 4 };
+    setPlot(0, 'pumpkin', 5, 0);
+    setPlot(1, 'tomato', 4, 0);
+    setPlot(2, 'carrot', 3, 0);
+    setPlot(3, 'lettuce', 3, 0);
+    view.tool = 'harvest';
+    return view;
+  }
+  return view;
 }
-requestAnimationFrame(frame);
+
+export function startGame(canvas) {
+  const ctx = canvas.getContext('2d');
+  const sounds = makeSoundBoard();
+  const params = new URLSearchParams(window.location.search);
+  const seed = Number(params.get('seed') || '20261201');
+  const shot = params.get('shot');
+  const state = createGarden(seed);
+  let screen = 'title';
+  let tool = 'plant';
+  let selectedCrop = 'radish';
+  let mouse = { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2, inside: false };
+  let hoverPlot = -1;
+  let shotMode = false;
+
+  if (shot) {
+    shotMode = true;
+    const setup = applyShotSetup(state, shot);
+    tool = setup.tool;
+    selectedCrop = setup.selectedCrop;
+    mouse = setup.mouse;
+    hoverPlot = setup.hoverPlot ?? -1;
+    screen = shot === 'start' ? 'title' : shot === 'end' ? 'end' : 'play';
+  }
+
+  function canvasPos(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * CANVAS_WIDTH,
+      y: ((event.clientY - rect.top) / rect.height) * CANVAS_HEIGHT,
+    };
+  }
+
+  function applyTool(index) {
+    if (tool === 'plant') {
+      const res = plantSeed(state, index, selectedCrop);
+      if (res.ok) sounds.plant();
+      else sounds.error();
+      return;
+    }
+    if (tool === 'water') {
+      const res = waterPlot(state, index);
+      if (res.ok) sounds.water();
+      else sounds.error();
+      return;
+    }
+    if (tool === 'harvest') {
+      const res = harvestPlot(state, index);
+      if (res.ok) {
+        sounds.harvest();
+        sounds.coin();
+      } else sounds.error();
+      return;
+    }
+    if (tool === 'weed') {
+      const res = pullWeed(state, index);
+      if (res.ok) sounds.weed();
+      else sounds.error();
+    }
+  }
+
+  function endTheDay() {
+    const res = endDay(state);
+    if (!res.ok) {
+      sounds.error();
+      return;
+    }
+    if (state.yearOver) {
+      screen = 'end';
+      sounds.fanfare();
+    } else {
+      sounds.dawn();
+    }
+  }
+
+  function restart() {
+    const fresh = createGarden(seed);
+    Object.assign(state, fresh);
+    state.plots = fresh.plots;
+    screen = 'title';
+    tool = 'plant';
+    selectedCrop = 'radish';
+  }
+
+  canvas.addEventListener('mousemove', (event) => {
+    const pos = canvasPos(event);
+    mouse = { x: pos.x, y: pos.y, inside: true };
+    hoverPlot = hitPlot(pos.x, pos.y);
+  });
+
+  canvas.addEventListener('mouseleave', () => {
+    mouse.inside = false;
+    hoverPlot = -1;
+  });
+
+  canvas.addEventListener('click', (event) => {
+    sounds.unlock();
+    const pos = canvasPos(event);
+    if (screen === 'title') {
+      screen = 'play';
+      sounds.click();
+      return;
+    }
+    if (screen === 'end' || state.yearOver) return;
+    if (pointIn(LAYOUT.endDay, pos.x, pos.y)) {
+      endTheDay();
+      return;
+    }
+    for (let i = 0; i < TOOLS.length; i++) {
+      if (pointIn(toolButtonRect(i), pos.x, pos.y)) {
+        tool = TOOLS[i].id;
+        sounds.click();
+        return;
+      }
+    }
+    for (let i = 0; i < CROPS.length; i++) {
+      if (pointIn(seedBuyRect(i), pos.x, pos.y)) {
+        const res = buySeed(state, CROPS[i].id);
+        if (res.ok) sounds.coin();
+        else sounds.error();
+        return;
+      }
+      if (pointIn(seedRowRect(i), pos.x, pos.y)) {
+        selectedCrop = CROPS[i].id;
+        tool = 'plant';
+        sounds.click();
+        return;
+      }
+    }
+    const plot = hitPlot(pos.x, pos.y);
+    if (plot >= 0) applyTool(plot);
+  });
+
+  window.addEventListener('keydown', (event) => {
+    const key = event.key.toLowerCase();
+    if (screen === 'title' && (key === 'enter' || key === ' ')) {
+      screen = 'play';
+      sounds.unlock();
+      sounds.click();
+      return;
+    }
+    if ((screen === 'end' || state.yearOver) && key === 'r') {
+      restart();
+      return;
+    }
+    if (screen !== 'play') return;
+    if (key === 'enter' || key === ' ') {
+      event.preventDefault();
+      endTheDay();
+      return;
+    }
+    const toolIndex = ['1', '2', '3', '4'].indexOf(key);
+    if (toolIndex >= 0) {
+      tool = TOOLS[toolIndex].id;
+      sounds.click();
+      return;
+    }
+    if (CROP_KEYS[key]) {
+      selectedCrop = CROP_KEYS[key];
+      tool = 'plant';
+      sounds.click();
+      return;
+    }
+    if (key === 'm') {
+      const muted = sounds.toggleMute();
+      state.message = muted ? 'Sound off. Press M to turn it back on.' : 'Sound on.';
+    }
+  });
+
+  function frame() {
+    const view = {
+      state,
+      screen,
+      tool,
+      selectedCrop,
+      mouse,
+      hoverPlot,
+      shotMode,
+    };
+    drawScene(ctx, view);
+    // Cursor: hide the native pointer over the garden while watering, the
+    // drawn can is the cursor then.
+    canvas.style.cursor =
+      screen === 'play' && tool === 'water' && hoverPlot >= 0 ? 'none' : 'default';
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return { state, sounds };
+}
