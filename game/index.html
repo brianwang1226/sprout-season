@@ -4,13 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sprout Season — a gardening game</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main class="stage">
-  <canvas id="game" width="1280" height="720" aria-label="Sprout Season gardening game"></canvas>
-  <p class="hint">Mouse + keyboard. Plant seeds, water them, harvest ripe crops. 20 days, 4 seasons — the season's star crop pays double.</p>
+  <canvas id="game" width="1280" height="720"></canvas>
+  <p class="help">
+    Sprout Season — plant seeds, water them, pull weeds, harvest ripe crops.
+    Tools: 1 Plant, 2 Water, 3 Harvest, 4 Pull weed. Seeds: Q Radish, W Lettuce,
+    E Carrot, R Tomato, T Pumpkin. Enter ends the day. M mutes the sound.
+  </p>
 </main>
-<script type="module" src="./src/game.js"></script>
+<script type="module">
+  import { startGame } from './src/game.js';
+  startGame(document.getElementById('game'));
+</script>
 </body>
 </html>
