@@ -1,0 +1,28 @@
+/* Sprout Season — page chrome around the canvas. The game itself is
+   drawn on the canvas; this file only centres it on a garden-green page. */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: #2e4a26;
+  font-family: "Trebuchet MS", Verdana, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.stage { width: min(1280px, 100vw); padding: 8px; }
+#game {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  background: #bfe6f2;
+}
+.hint {
+  color: #cfe3b8;
+  font-size: 14px;
+  text-align: center;
+  margin: 10px 0 0;
+}
