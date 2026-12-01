@@ -1,35 +1,29 @@
-// Sprout Season — seeded randomness, so a screenshot run replays exactly.
-// mulberry32: small, fast, deterministic across engines.
+// Sprout Season — rng.js
+// One tiny seeded random-number generator, so screenshots and tests replay
+// exactly the same garden. Mulberry32: small, fast, deterministic.
 
 export function makeRng(seed) {
-  let a = seed >>> 0;
+  let state = (seed >>> 0) || 1;
   return function next() {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
   };
 }
 
-// Pick one item from a list with the rng.
-export function pick(rng, list) {
-  return list[Math.floor(rng() * list.length)];
+export function pickIndex(rng, count) {
+  return Math.floor(rng() * count);
 }
 
-// Integer in [min, max].
-export function intBetween(rng, min, max) {
-  return min + Math.floor(rng() * (max - min + 1));
-}
-
-// Fisher-Yates shuffle that never touches Math.random.
-export function shuffle(rng, list) {
-  const out = list.slice();
-  for (let i = out.length - 1; i > 0; i -= 1) {
+export function shuffleCopy(rng, list) {
+  const copy = list.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
-    const tmp = out[i];
-    out[i] = out[j];
-    out[j] = tmp;
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
   }
-  return out;
+  return copy;
 }
