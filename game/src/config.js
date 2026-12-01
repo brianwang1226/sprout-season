@@ -1,57 +1,206 @@
-// Sprout Season — every tuning number, crop and season in one place.
-// The judge's outline shows this file first, so the names say what they are.
+// Sprout Season — config.js
+// Every tunable number, crop, season and colour in one place.
+// Nothing here touches the DOM or the canvas; garden.js and render.js read it.
 
-export const CANVAS_W = 1280;
-export const CANVAS_H = 720;
+export const CANVAS_WIDTH = 1280;
+export const CANVAS_HEIGHT = 720;
 
-// One garden year: 4 seasons x 5 days. Winter is cold: crops need one
-// extra watered day to finish.
+export const PLOT_ROWS = 3;
+export const PLOT_COLS = 4;
+export const PLOT_COUNT = PLOT_ROWS * PLOT_COLS;
+
 export const DAYS_PER_SEASON = 5;
-export const SEASONS = [
-  { name: 'Spring', color: '#7ec850', star: 'lettuce', blurb: 'Lettuce pays double' },
-  { name: 'Summer', color: '#f2b705', star: 'tomato', blurb: 'Tomatoes pay double' },
-  { name: 'Autumn', color: '#e07b39', star: 'pumpkin', blurb: 'Pumpkins pay double' },
-  { name: 'Winter', color: '#7fb3d5', star: 'carrot', blurb: 'Carrots pay double · cold slows growth' },
+export const SEASON_COUNT = 4;
+export const TOTAL_DAYS = DAYS_PER_SEASON * SEASON_COUNT;
+
+export const START_COINS = 20;
+export const WATER_TANK = 12;
+export const DAILY_BONUS_COUNT = 3;
+export const DAILY_BONUS_COINS = 5;
+export const MAX_WEEDS_PER_DAWN = 2;
+export const MOISTURE_AFTER_WATERING = 2;
+
+export const START_SEEDS = {
+  radish: 6,
+  lettuce: 4,
+  carrot: 4,
+  tomato: 3,
+  pumpkin: 2,
+};
+
+// One entry per crop. days = nights of watered growth to ripen (winter adds one).
+// price = coins paid on harvest; seedCost = coins to buy one more seed.
+// leaf / fruit / stem colours drive every drawing of the plant.
+export const CROPS = [
+  {
+    id: 'radish',
+    name: 'Radish',
+    days: 2,
+    price: 4,
+    seedCost: 1,
+    blurb: 'Quick and cheap',
+    leaf: '#3f9e4d',
+    stem: '#2e7d32',
+    fruit: '#e14b6a',
+    fruitDark: '#b03050',
+    soil: '#6b4226',
+  },
+  {
+    id: 'lettuce',
+    name: 'Lettuce',
+    days: 3,
+    price: 6,
+    seedCost: 2,
+    blurb: 'Leafy spring star',
+    leaf: '#7cc24a',
+    stem: '#4c8a2f',
+    fruit: '#a5d867',
+    fruitDark: '#7fb844',
+    soil: '#6b4226',
+  },
+  {
+    id: 'carrot',
+    name: 'Carrot',
+    days: 3,
+    price: 7,
+    seedCost: 2,
+    blurb: 'Sweet winter star',
+    leaf: '#4da34d',
+    stem: '#2e7d32',
+    fruit: '#f08a1d',
+    fruitDark: '#d96f0e',
+    soil: '#6b4226',
+  },
+  {
+    id: 'tomato',
+    name: 'Tomato',
+    days: 4,
+    price: 11,
+    seedCost: 3,
+    blurb: 'Summer star, big pay',
+    leaf: '#3c8f3e',
+    stem: '#2e6b2e',
+    fruit: '#e53935',
+    fruitDark: '#b71c1c',
+    soil: '#6b4226',
+  },
+  {
+    id: 'pumpkin',
+    name: 'Pumpkin',
+    days: 5,
+    price: 18,
+    seedCost: 4,
+    blurb: 'Slow autumn star',
+    leaf: '#4e9a3d',
+    stem: '#33691e',
+    fruit: '#ff8f00',
+    fruitDark: '#e65100',
+    soil: '#6b4226',
+  },
 ];
 
-// days: watered days to ripen. price: coins a harvest pays (doubled when
-// the crop is the season's star). seedCost: coins to buy one seed.
-export const CROPS = {
-  radish:  { name: 'Radish',  days: 2, price: 4,  seedCost: 1, leaf: '#3f9e4d', fruit: '#d94f5c', key: '1' },
-  lettuce: { name: 'Lettuce', days: 3, price: 6,  seedCost: 2, leaf: '#69b455', fruit: '#8ed081', key: '2' },
-  carrot:  { name: 'Carrot',  days: 3, price: 7,  seedCost: 2, leaf: '#4c9a3f', fruit: '#e8822e', key: '3' },
-  tomato:  { name: 'Tomato',  days: 4, price: 11, seedCost: 3, leaf: '#3e8e41', fruit: '#e23b2e', key: '4' },
-  pumpkin: { name: 'Pumpkin', days: 5, price: 18, seedCost: 4, leaf: '#5a8f3c', fruit: '#ef8f1f', key: '5' },
-};
-export const CROP_ORDER = ['radish', 'lettuce', 'carrot', 'tomato', 'pumpkin'];
+export const CROP_BY_ID = Object.fromEntries(CROPS.map((c) => [c.id, c]));
 
-export const TUNING = {
-  rows: 3,
-  cols: 4,
-  startCoins: 20,
-  startSeeds: { radish: 6, lettuce: 4, carrot: 4, tomato: 3, pumpkin: 2 },
-  canCapacity: 12,      // pours per day; refills every dawn
-  moistureMax: 2,       // a pour sets moisture to 2; each dawn it drops by 1
-  winterExtraDay: 1,    // winter crops need one more watered day
-  bumperHarvests: 3,    // harvest this many in one day for a bonus
-  bumperBonus: 5,
-  weedsPerDawn: 2,      // at most this many new weeds each morning
-};
+export const SEASONS = [
+  {
+    name: 'Spring',
+    star: 'lettuce',
+    skyTop: '#a8d8f0',
+    skyBottom: '#dff3d8',
+    grass: '#7ec850',
+    grassDark: '#5da83a',
+    accent: '#ff8fb3',
+  },
+  {
+    name: 'Summer',
+    star: 'tomato',
+    skyTop: '#8ec9ee',
+    skyBottom: '#fff3b0',
+    grass: '#5fb53f',
+    grassDark: '#46912c',
+    accent: '#ff7043',
+  },
+  {
+    name: 'Autumn',
+    star: 'pumpkin',
+    skyTop: '#f2c184',
+    skyBottom: '#ffe9c4',
+    grass: '#c98f3d',
+    grassDark: '#a86f28',
+    accent: '#ff8f00',
+  },
+  {
+    name: 'Winter',
+    star: 'carrot',
+    skyTop: '#b8cfe8',
+    skyBottom: '#eef4fb',
+    grass: '#a9c6a0',
+    grassDark: '#8aa983',
+    accent: '#7fb3e8',
+  },
+];
+
+export function seasonOf(day) {
+  const index = Math.min(SEASON_COUNT - 1, Math.floor((day - 1) / DAYS_PER_SEASON));
+  return SEASONS[index];
+}
+
+export function seasonIndexOf(day) {
+  return Math.min(SEASON_COUNT - 1, Math.floor((day - 1) / DAYS_PER_SEASON));
+}
+
+export function daysToRipen(crop, day) {
+  return crop.days + (seasonOf(day).name === 'Winter' ? 1 : 0);
+}
+
+export function starPrice(crop, day) {
+  return seasonOf(day).star === crop.id ? crop.price * 2 : crop.price;
+}
+
+export function isStarCrop(crop, day) {
+  return seasonOf(day).star === crop.id;
+}
 
 export const PALETTE = {
-  skyTop: '#bfe6f2',
-  skyBottom: '#e8f6d8',
-  grass: '#79b657',
-  grassDark: '#5f9c44',
-  soilDry: '#8a6a4b',
-  soilWet: '#5f4630',
-  soilEdge: '#4e3a28',
-  bedWood: '#a9805a',
   panel: '#fff8e7',
-  panelEdge: '#d9c49a',
-  ink: '#2e3b25',
-  softInk: '#5c6b52',
-  gold: '#f2b705',
-  waterBlue: '#3aa7e0',
-  canRed: '#d94f5c',
+  panelEdge: '#c9a86a',
+  ink: '#3a2a18',
+  inkSoft: '#6d5a3d',
+  topBar: '#2f5233',
+  topBarText: '#fffbe8',
+  button: '#ffb300',
+  buttonText: '#4a2c00',
+  buttonEdge: '#b97e00',
+  danger: '#c62828',
+  gold: '#ffb300',
+  water: '#29b6f6',
+  waterDark: '#0277bd',
+  soil: '#7a4a21',
+  soilDark: '#5d3413',
+  soilWet: '#4e2c0e',
+  bedEdge: '#4e3421',
+  weed: '#558b2f',
+  titleShade: 'rgba(20, 40, 20, 0.55)',
 };
+
+export const TOOLS = [
+  { id: 'plant', name: 'Plant', key: '1', hint: 'Click a bed to plant the chosen seed' },
+  { id: 'water', name: 'Water', key: '2', hint: 'Click a bed to water it (12 pours a day)' },
+  { id: 'harvest', name: 'Harvest', key: '3', hint: 'Click a ripe crop to pick it for coins' },
+  { id: 'weed', name: 'Pull weed', key: '4', hint: 'Click a weed to pull it out' },
+];
+
+export const GRADES = [
+  { min: 300, title: 'Legendary Gardener' },
+  { min: 200, title: 'Fine Gardener' },
+  { min: 120, title: 'Steady Gardener' },
+  { min: 60, title: 'Sprouting Gardener' },
+  { min: 0, title: 'First-Season Gardener' },
+];
+
+export function gradeFor(earned) {
+  for (const g of GRADES) {
+    if (earned >= g.min) return g.title;
+  }
+  return GRADES[GRADES.length - 1].title;
+}
