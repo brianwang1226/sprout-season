@@ -1,8 +1,8 @@
 # 🌱 Sprout Season — a gardening game
 
-[![make.fun competition](https://img.shields.io/badge/make.fun-best--gardening--game-2f5233)](https://make.fun/competitions/best-gardening-game-20261201-2200)
-[![make.fun rank](https://img.shields.io/badge/make.fun-rank-2f5233)](https://make.fun/competitions/best-gardening-game-20261201-2200)
-[![make.fun reward](https://img.shields.io/badge/make.fun-reward-%24100-ffb300)](https://make.fun/competitions/best-gardening-game-20261201-2200)
+[![make.fun · best-gardening-game-20261201-2200](https://make.fun/badge/best-gardening-game-20261201-2200.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200?utm_source=github&utm_medium=readme&utm_campaign=best-gardening-game-20261201-2200)
+[![rank](https://make.fun/badge/best-gardening-game-20261201-2200/brianwang1226/sprout-season/rank.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-gardening-game-20261201-2200)
+[![reward](https://make.fun/badge/best-gardening-game-20261201-2200/brianwang1226/sprout-season/reward.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200?utm_source=github&utm_medium=readme&utm_campaign=best-gardening-game-20261201-2200)
 
 A make.fun entry for **Make the best gardening game**
 ([best-gardening-game-20261201-2200](https://make.fun/competitions/best-gardening-game-20261201-2200)):
